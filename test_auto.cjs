@@ -1,0 +1,20 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),crypto=require('crypto');
+const html=fs.readFileSync('GripObsidian.html','utf8');assert(!html.includes('<h2>Obsidian 同步</h2>'));assert(!html.includes('<h2>最近记录</h2>'));assert(!html.includes('showDirectoryPicker'));
+let elements={},data={},timers=[],events={},failWrites=false;
+let localStorage=new Proxy({getItem(k){return data[k]??null},setItem(k,v){data[k]=String(v)},removeItem(k){delete data[k]}},{get(target,p){return p in target?target[p]:data[p]},set(target,p,v){if(failWrites&&p==='gripSessionsV1')throw Error('quota');data[p]=String(v);return true}});
+let c={clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){},arc(){},fill(){},fillRect(){}};
+let document={getElementById(id){return elements[id]??={textContent:'',value:'',disabled:false,replaceChildren(){},appendChild(){},getContext(){return c}}},createElement(){return {}}};
+let ctx={document,window:{addEventListener(n,f){events[n]=f}},localStorage,crypto,console,Date,setInterval(fn,ms){timers.push({fn,ms});return timers.length},clearInterval(){},navigator:{}};
+let pending=JSON.stringify([{id:'old',day:'2026-12-10',time:'12:00:00',peak:'20',revision:1,curve:[[0,20],[100,20]]}]);data.gripObsidianPendingV1=pending;
+vm.createContext(ctx);vm.runInContext(html.split('<script>')[1].split('</script>')[0],ctx);
+const run=s=>vm.runInContext(s,ctx);run('demo=false;autoZeroPending=false;k=100;off=0');let time=0;
+function feed(force,count){for(let i=0;i<count;i++){run(`sample(${time},${Math.round(force*100)})`);time+=100}}
+feed(0,30);assert.equal(run('session.length'),0,'idle must not create training data');
+feed(40,30);assert.equal(elements.peak.textContent,'40.00');let id=run('roundMeta.id');
+timers.find(t=>t.ms===5000).fn();assert.equal(JSON.parse(data.gripSessionsV1).filter(x=>x.id===id).length,1,'periodic local save');
+feed(0,40);assert.equal(run('session.length'),0,'rest automatically completes round');assert.equal(elements.peak.textContent,'40.00');assert.equal(elements.peakTitle.textContent,'上一轮最高');
+let saved=JSON.parse(data.gripSessionsV1).find(x=>x.id===id);assert(saved.curve.at(-1)[0]<3500,'saved curve must not contain long rest');assert.equal(data.gripObsidianPendingV1,pending,'existing unsent records are preserved');assert(run("trainingItems().some(x=>x.id==='old')"),'old unsent records remain available');assert(!JSON.parse(data.gripSessionsV1).some(x=>x.id==='old'),'old pending records are not duplicated');
+feed(30,20);let second=run('roundMeta.id');assert.notEqual(id,second);feed(0,12);feed(30,20);assert.equal(run('roundMeta.id'),second,'short break stays in same round');assert(run('session.some(p=>p[1]===null)'),'short rest breaks continuity');
+let longCurve=[[0,30],[100,30],...Array.from({length:50},(_,i)=>[200+i*100,0]),...Array.from({length:20},(_,i)=>[5200+i*100,40])];ctx.longCurve=longCurve;let focused=run('focusCurve(longCurve)');assert(focused.at(-1)[0]<2500,'old long rests are omitted from chart');assert.equal(Math.max(...focused.map(p=>p[1]??0)),40);
+failWrites=true;assert.equal(run('clearPeak()'),false);assert(run('session.length>0'),'failed local save must retain current session');assert(elements.msg.textContent.includes('保存失败'));
+console.log('local saving, automatic exercise/rest segmentation, historical curve focus and quota failure passed');

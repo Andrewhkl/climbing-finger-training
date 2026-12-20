@@ -1,0 +1,18 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),crypto=require('crypto');
+const html=fs.readFileSync('GripObsidian.html','utf8'),elements={},data={},timers=[];
+const canvas={clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){},arc(){},fill(){},fillRect(){}};
+const document={getElementById(id){return elements[id]??={textContent:'',value:'',disabled:false,style:{},replaceChildren(){},appendChild(){},getContext(){return canvas}}},createElement(){return {}}};
+const localStorage=new Proxy({getItem(k){return data[k]??null},setItem(k,v){data[k]=String(v)},removeItem(k){delete data[k]}},{get(o,p){return p in o?o[p]:data[p]},set(o,p,v){data[p]=String(v);return true}});
+const ctx={document,window:{addEventListener(){}},localStorage,crypto,console,Date,setInterval(fn,ms){timers.push({fn,ms});return timers.length},clearInterval(){},navigator:{}};
+vm.createContext(ctx);vm.runInContext(html.split('<script>')[1].split('</script>')[0],ctx);const run=s=>vm.runInContext(s,ctx);
+assert(html.includes('<meta name="theme-color" content="#e8eef0">'));assert(html.indexOf('<section class="panel plan-card">')<html.indexOf('<h2>设备与训练</h2>'),'training plan must precede device panel');assert(!html.includes('id="planHold"'));
+run('demo=false;autoZeroPending=false;k=1000;off=0;prev=-1;buf=[]');
+for(let i=0;i<20;i++)run(`sample(${i*100},${i%2?30:-30})`);
+assert.equal(elements.live.textContent,'0.00');assert.equal(run('latestForce'),0);assert.equal(run('session.length'),0);
+for(let i=20;i<25;i++)run(`sample(${i*100},60)`);
+assert.equal(elements.live.textContent,'0.06','small positive force above deadband remains visible');
+for(let i=25;i<43;i++)run(`sample(${i*100},-2000)`);
+assert.equal(elements.live.textContent,'0.00');assert(elements.msg.textContent.includes('持续反向读数'),'persistent negative force must be flagged');assert.equal(run('k'),1000,'calibration is unchanged');
+for(let i=43;i<60;i++)run(`sample(${i*100},12000)`);
+assert.equal(elements.live.textContent,'12.00');assert.equal(elements.peak.textContent,'12.00');
+console.log('zero deadband, nonnegative tension, reverse-direction warning and compact layout passed');

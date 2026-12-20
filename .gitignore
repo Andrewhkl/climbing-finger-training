@@ -1,0 +1,10 @@
+# Private training records and completion state
+训练数据/
+
+# Local builds and backups
+build/
+dist/
+backup/
+__pycache__/
+*.py[cod]
+*.tmp
